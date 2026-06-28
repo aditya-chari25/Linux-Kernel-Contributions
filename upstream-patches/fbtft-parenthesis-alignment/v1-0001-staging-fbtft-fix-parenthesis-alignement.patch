@@ -1,0 +1,24 @@
+Fix a checkpatch.pl
+CHECK:PARENTHESIS_ALIGNMENT warning by aligning the wrapped
+argument list of write_reg() with the line above it.
+
+Signed-off-by: Aditya Chari <adi25charis@gmail.com>
+---
+ drivers/staging/fbtft/fb_tinylcd.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/staging/fbtft/fb_tinylcd.c b/drivers/staging/fbtft/fb_tinylcd.c
+index afa8f1c74..d58b12472 100644
+--- a/drivers/staging/fbtft/fb_tinylcd.c
++++ b/drivers/staging/fbtft/fb_tinylcd.c
+@@ -38,7 +38,7 @@ static int init_display(struct fbtft_par *par)
+        write_reg(par, 0xE5, 0x00);
+        write_reg(par, 0xF0, 0x36, 0xA5, 0x53);
+        write_reg(par, 0xE0, 0x00, 0x35, 0x33, 0x00, 0x00, 0x00,
+-                      0x00, 0x35, 0x33, 0x00, 0x00, 0x00);
++                 0x00, 0x35, 0x33, 0x00, 0x00, 0x00);
+        write_reg(par, MIPI_DCS_SET_PIXEL_FORMAT, 0x55);
+        write_reg(par, MIPI_DCS_EXIT_SLEEP_MODE);
+        fsleep(250);
+--
+2.53.0

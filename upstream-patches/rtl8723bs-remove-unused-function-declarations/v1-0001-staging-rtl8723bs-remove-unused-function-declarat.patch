@@ -1,0 +1,34 @@
+rtl8192c_translate_rx_signal_stuff() and rtl8192c_query_rx_desc_status()
+are declared in rtl8192c_recv.h but have no implementation and no
+caller anywhere in the kernel tree. They are leftover from when this
+driver was derived from Realtek's shared vendor codebase covering
+multiple chip families.
+
+Verified via grep across the full tree that neither symbol is
+referenced outside this declaration, and confirmed via a full build
+of the module before and after removal that no warnings or errors
+are introduced.
+
+This addresses the "find and remove any code for other chips that is
+left over" item in the driver's TODO file.
+
+Signed-off-by: Aditya Chari <adi25charis@gmail.com>
+---
+ drivers/staging/rtl8723bs/include/rtl8192c_recv.h | 4 ----
+ 1 file changed, 4 deletions(-)
+
+diff --git a/drivers/staging/rtl8723bs/include/rtl8192c_recv.h b/drivers/staging/rtl8723bs/include/rtl8192c_recv.h
+index e2e9aa03f..b63625ab4 100644
+--- a/drivers/staging/rtl8723bs/include/rtl8192c_recv.h
++++ b/drivers/staging/rtl8723bs/include/rtl8192c_recv.h
+@@ -30,8 +30,4 @@ struct phy_stat {
+ /*  Rx smooth factor */
+ #define        Rx_Smooth_Factor (20)
+
+-
+-void rtl8192c_translate_rx_signal_stuff(union recv_frame *precvframe, struct phy_stat *pphy_status);
+-void rtl8192c_query_rx_desc_status(union recv_frame *precvframe, struct recv_stat *pdesc);
+-
+ #endif
+--
+2.53.0
