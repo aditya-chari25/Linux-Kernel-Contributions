@@ -1,0 +1,123 @@
+
+adi25charis@gmail.com
+Wed, Jul 1, 2:19 AM
+to vaibhav.sr, mgreer, johan, elder, gregkh, error27, greybus-dev, linux-staging, linux-kernel, me
+
+----------
+v2:
+- Fold in review feedback from Dan Carpenter.
+- Store topology size as size_t instead of u16.
+- Move topology size validation into gb_audio_probe() before kzalloc().
+- Use -EINVAL for invalid topology size.
+- Drop unrelated dev_err() formatting cleanup.
+- Compile-tested with `make M=drivers/staging/greybus`.
+- Run checkpatch.pl on the updated patch; no issues reported.
+---
+ drivers/staging/greybus/audio_codec.h  |  4 +++-
+ drivers/staging/greybus/audio_gb.c     | 32 +++++++++-----------------
+ drivers/staging/greybus/audio_module.c | 27 +++++++++++++++++-----
+ 3 files changed, 35 insertions(+), 28 deletions(-)
+
+diff --git a/drivers/staging/greybus/audio_codec.h b/drivers/staging/greybus/audio_codec.h
+index f3f7a7ec6..b45cd257d 100644
+--- a/drivers/staging/greybus/audio_codec.h
++++ b/drivers/staging/greybus/audio_codec.h
+@@ -178,8 +178,10 @@ int gbaudio_register_module(struct gbaudio_module_info *module);
+ void gbaudio_unregister_module(struct gbaudio_module_info *module);
+
+ /* protocol related */
++int gb_audio_gb_get_topology_size(struct gb_connection *connection,
++                                 size_t *size);
+ int gb_audio_gb_get_topology(struct gb_connection *connection,
+-                            struct gb_audio_topology **topology);
++                            struct gb_audio_topology *topology, size_t size);
+ int gb_audio_gb_get_control(struct gb_connection *connection,
+                            u8 control_id, u8 index,
+                            struct gb_audio_ctl_elem_value *value);
+diff --git a/drivers/staging/greybus/audio_gb.c b/drivers/staging/greybus/audio_gb.c
+index 9d8994fdb..2e6f155d8 100644
+--- a/drivers/staging/greybus/audio_gb.c
++++ b/drivers/staging/greybus/audio_gb.c
+@@ -8,13 +8,10 @@
+ #include <linux/greybus.h>
+ #include "audio_codec.h"
+
+-/* TODO: Split into separate calls */
+-int gb_audio_gb_get_topology(struct gb_connection *connection,
+-                            struct gb_audio_topology **topology)
++int gb_audio_gb_get_topology_size(struct gb_connection *connection,
++                                 size_t *size)
+ {
+        struct gb_audio_get_topology_size_response size_resp;
+-       struct gb_audio_topology *topo;
+-       u16 size;
+        int ret;
+
+        ret = gb_operation_sync(connection, GB_AUDIO_TYPE_GET_TOPOLOGY_SIZE,
+@@ -22,25 +19,18 @@ int gb_audio_gb_get_topology(struct gb_connection *connection,
+        if (ret)
+                return ret;
+
+-       size = le16_to_cpu(size_resp.size);
+-       if (size < sizeof(*topo))
+-               return -ENODATA;
+-
+-       topo = kzalloc(size, GFP_KERNEL);
+-       if (!topo)
+-               return -ENOMEM;
+-
+-       ret = gb_operation_sync(connection, GB_AUDIO_TYPE_GET_TOPOLOGY, NULL, 0,
+-                               topo, size);
+-       if (ret) {
+-               kfree(topo);
+-               return ret;
+-       }
+-
+-       *topology = topo;
++       *size = le16_to_cpu(size_resp.size);
+
+        return 0;
+ }
++EXPORT_SYMBOL_GPL(gb_audio_gb_get_topology_size);
++
++int gb_audio_gb_get_topology(struct gb_connection *connection,
++                            struct gb_audio_topology *topology, size_t size)
++{
++       return gb_operation_sync(connection, GB_AUDIO_TYPE_GET_TOPOLOGY, NULL, 0,
++                                topology, size);
++}
+ EXPORT_SYMBOL_GPL(gb_audio_gb_get_topology);
+
+ int gb_audio_gb_get_control(struct gb_connection *connection,
+diff --git a/drivers/staging/greybus/audio_module.c b/drivers/staging/greybus/audio_module.c
+index 12c376c47..4cd1f42c1 100644
+--- a/drivers/staging/greybus/audio_module.c
++++ b/drivers/staging/greybus/audio_module.c
+@@ -239,6 +239,7 @@ static int gb_audio_probe(struct gb_bundle *bundle,
+        struct gb_audio_manager_module_descriptor desc;
+        struct gbaudio_data_connection *dai, *_dai;
+        int ret, i;
++       size_t size;
+        struct gb_audio_topology *topology;
+
+        /* There should be at least one Management and one Data cport */
+@@ -304,16 +305,30 @@ static int gb_audio_probe(struct gb_bundle *bundle,
+        }
+        gbmodule->dev_id = gbmodule->mgmt_connection->intf->interface_id;
+
+-       /*
+-        * FIXME: malloc for topology happens via audio_gb driver
+-        * should be done within codec driver itself
+-        */
+-       ret = gb_audio_gb_get_topology(gbmodule->mgmt_connection, &topology);
++       ret = gb_audio_gb_get_topology_size(gbmodule->mgmt_connection, &size);
+        if (ret) {
+-               dev_err(dev, "%d:Error while fetching topology\n", ret);
++               dev_err(dev, "%d:Error while fetching topology size\n", ret);
++               goto disable_connection;
++       }
++
++       if (size < sizeof(*topology)) {
++               dev_err(dev, "Invalid topology size: %zu\n", size);
++               ret = -EINVAL;
+                goto disable_connection;
